@@ -59,13 +59,17 @@ def migration_manifest(text):
     return manifest
 
 
-def verify_migrations(manifest, applied):
+def verify_migrations(manifest, applied, allow_new=False):
     actual = {}
     for line in applied.splitlines():
         version, checksum, success = line.split('|')
         if success != 't':
             raise RuntimeError('正式資料庫有未完成的遷移')
         actual[version] = checksum
+    if allow_new and actual and all(manifest.get(v) == c for v, c in actual.items()):
+        newest = max(actual, key=int)
+        if all(int(v) > int(newest) for v in manifest if v not in actual):
+            return
     if not actual or actual != manifest:
         raise RuntimeError('遷移內容或版本集合不同，禁止啟動候選版；新增遷移須先另外完成相容性驗收')
 
@@ -274,7 +278,7 @@ def deploy(args):
          '--cpus', '2', '--memory', '768m', '--restart', 'no', image['Id']])
     run(['docker', 'cp', name + ':/app/migrations.sha384', str(evidence / 'migrations.sha384')])
     manifest = migration_manifest((evidence / 'migrations.sha384').read_text())
-    verify_migrations(manifest, applied)
+    verify_migrations(manifest, applied, getattr(args, 'allow_new_migrations', False))
     (evidence / 'applied-migrations.txt').write_text(applied)
     base = f'http://127.0.0.1:{args.port}'
     candidate = name + '-serving'
@@ -336,6 +340,7 @@ def main():
     parser.add_argument('--source-container', required=True)
     parser.add_argument('--port', required=True, type=int)
     parser.add_argument('--evidence', required=True)
+    parser.add_argument('--allow-new-migrations', action='store_true')
     parser.add_argument('--set-env', action='append', default=[], metavar='KEY=VALUE')
     parser.add_argument('--caddyfile', default='/home/cash/services/caddy/Caddyfile')
     parser.add_argument('--caddy-container', default='caddy')

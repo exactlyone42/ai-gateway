@@ -26,6 +26,18 @@ class MigrationTests(unittest.TestCase):
             deploy_gateway.verify_migrations({'1': 'abc', '2': 'def'}, '1|abc|t')
 
 
+    def test_new_migrations_need_the_flag_and_applied_ones_must_match(self):
+        manifest = {'1': 'abc', '2': 'def'}
+        with self.assertRaises(RuntimeError):
+            deploy_gateway.verify_migrations(manifest, '1|abc|t')
+        deploy_gateway.verify_migrations(manifest, '1|abc|t', True)
+        for applied in ['1|zzz|t', '1|abc|f', '', '1|abc|t\n3|ggg|t']:
+            with self.subTest(applied=applied), self.assertRaises(RuntimeError):
+                deploy_gateway.verify_migrations(manifest, applied, True)
+        with self.assertRaises(RuntimeError):
+            deploy_gateway.verify_migrations({'1': 'abc', '2': 'def', '3': 'ghi'}, '1|abc|t\n3|ghi|t', True)
+
+
 class RouteTests(unittest.TestCase):
     def test_port_prefix_is_not_replaced(self):
         with self.assertRaises(RuntimeError):
